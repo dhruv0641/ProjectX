@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -11,7 +12,6 @@ import {
   Check,
   CheckCheck,
   CheckSquare2,
-  ChevronDown,
   Circle,
   CircleCheck,
   CircleDashed,
@@ -28,7 +28,6 @@ import {
   Search,
   Settings,
   SlidersHorizontal,
-  Sparkles,
   Sun,
   Trash2,
   Upload,
@@ -58,6 +57,43 @@ const dateLabel = (date: string) =>
     month: "short",
     day: "numeric",
   });
+function Navigation({ open, close, children }: {
+  open: boolean;
+  close: () => void;
+  children: ReactNode;
+}) {
+  const [compact, setCompact] = useState(() => matchMedia("(max-width: 960px)").matches);
+  const drawer = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const media = matchMedia("(max-width: 960px)");
+    const changed = () => {
+      setCompact(media.matches);
+      if (!media.matches) close();
+    };
+    media.addEventListener("change", changed);
+    return () => media.removeEventListener("change", changed);
+  }, [close]);
+  useEffect(() => {
+    const dialog = drawer.current;
+    if (!dialog || !open) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [compact, open]);
+
+  if (!compact) return <aside className="sidebar">{children}</aside>;
+  return (
+    <dialog id="workspace-drawer" ref={drawer} className="sidebar drawer"
+      aria-label="Workspace navigation" onCancel={close}
+      onClick={event => {
+        if (event.target === event.currentTarget && event.clientX >= event.currentTarget.getBoundingClientRect().right) close();
+      }}
+    >
+      <button className="icon-button drawer-close" aria-label="Close navigation" onClick={close}><X size={20} /></button>
+      {children}
+    </dialog>
+  );
+}
+
 function Modal({
   title,
   children,
@@ -420,7 +456,12 @@ function ProjectEditor({
     </Modal>
   );
 }
-export default function App({ onExit, profileName }: { onExit: () => void; profileName: string }) {
+export default function App({ onExit, profileName, darkMode, toggleTheme }: {
+  onExit: () => void;
+  profileName: string;
+  darkMode: boolean;
+  toggleTheme: () => void;
+}) {
   const [initial] = useState(loadWorkspace);
   const [workspace, setWorkspace] = useState(initial.workspace);
   const [storageError, setStorageError] = useState(initial.error);
@@ -433,17 +474,14 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
   const [taskEditor, setTaskEditor] = useState<Task | null>(null);
   const [projectEditor, setProjectEditor] = useState<Project | null>(null);
   const [settings, setSettings] = useState(false);
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem("projectx.theme") === "dark");
   const [mobileNav, setMobileNav] = useState(false);
+  const closeNav = useCallback(() => setMobileNav(false), []);
+  const [phoneStatus, setPhoneStatus] = useState<Status>("To do");
   const [notice, setNotice] = useState("");
   const [undo, setUndo] = useState<Task | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<Status | null>(null);
   const [today, setToday] = useState(localDate());
-  useEffect(() => {
-    document.documentElement.dataset.theme = darkMode ? "dark" : "light";
-    localStorage.setItem("projectx.theme", darkMode ? "dark" : "light");
-  }, [darkMode]);
   const importRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const project = workspace.projects.find((p) => p.id === view);
@@ -542,6 +580,7 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
       })
     ) {
       setTaskEditor(null);
+      setPhoneStatus(task.status);
       setNotice(exists ? "Task updated." : "A little closer. Task created.");
     }
   }
@@ -662,13 +701,11 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
           : b.createdAt.localeCompare(a.createdAt),
     );
   const filteredActive = filtered.filter((t) => t.status !== "Done");
-  const heading =
-    project?.name ??
-    (view === "today"
-      ? "A little focus goes a long way."
-      : view === "all"
-        ? "All your tasks, one clear view."
-        : "Big ideas. Small steps.");
+  const heading = project?.name ?? (view === "today" ? "Today" : view === "all" ? "All tasks" : "Workspace overview");
+  function openProjectEditor() {
+    closeNav();
+    setProjectEditor({ id: "", name: "", description: "", color: COLORS[workspace.projects.length % COLORS.length], notes: "" });
+  }
   function taskCard(t: Task, compact = false) {
     const p = workspace.projects.find((x) => x.id === t.projectId)!;
     const overdue = t.due && t.due < today && t.status !== "Done";
@@ -749,13 +786,7 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
   }
   return (
     <div className="app-shell">
-      <button
-        className={`sidebar-scrim ${mobileNav ? "visible" : ""}`}
-        onClick={() => setMobileNav(false)}
-        aria-label="Close navigation"
-        tabIndex={mobileNav ? 0 : -1}
-      />
-      <aside className={`sidebar ${mobileNav ? "open" : ""}`}>
+      <Navigation open={mobileNav} close={closeNav}>
         <a
           href="#"
           onClick={(e) => {
@@ -770,15 +801,7 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
           Project<span className="brand-x">X</span>
           <span className="brand-dot" />
         </a>
-        <div className="workspace-label">
-          <span className="workspace-icon">P</span>
-          <div>
-            Personal workspace<span>Just you. Endless possibilities.</span>
-          </div>
-          <span className="workspace-chevron">
-            <ChevronDown size={15} />
-          </span>
-        </div>
+        <div className="workspace-label"><span className="workspace-icon">P</span><div>{profileName}<span>Personal workspace</span></div></div>
         <div className="nav-caption">WORKSPACE</div>
         <nav className="main-nav" aria-label="Workspace">
           <button
@@ -811,15 +834,7 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
           <button
             className="icon-button"
             aria-label="Create project"
-            onClick={() =>
-              setProjectEditor({
-                id: "",
-                name: "",
-                description: "",
-                color: COLORS[workspace.projects.length % COLORS.length],
-                notes: "",
-              })
-            }
+            onClick={openProjectEditor}
           >
             <Plus size={17} />
           </button>
@@ -848,31 +863,12 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
         </nav>
         <button
           className="new-project"
-          onClick={() =>
-            setProjectEditor({
-              id: "",
-              name: "",
-              description: "",
-              color: COLORS[workspace.projects.length % COLORS.length],
-              notes: "",
-            })
-          }
+          onClick={openProjectEditor}
         >
           <Plus size={17} />
           New project
         </button>
         <div className="sidebar-bottom">
-          <div className="quiet-card">
-            <span className="quiet-icon">
-              <Sparkles size={18} />
-            </span>
-            <p>
-              A little progress,
-              <br />
-              every single day.
-            </p>
-            <span>You’ve got this.</span>
-          </div>
           <button
             className="settings-nav"
             onClick={() => {
@@ -890,7 +886,7 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
             </div>
           </div>
         </div>
-      </aside>
+      </Navigation>
       <div className="main-shell">
         <header className="topbar">
           <div className="breadcrumb">
@@ -898,6 +894,8 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
               className="icon-button mobile-menu"
               onClick={() => setMobileNav(true)}
               aria-label="Open navigation"
+              aria-controls="workspace-drawer"
+              aria-expanded={mobileNav}
             >
               <Menu size={21} />
             </button>
@@ -913,10 +911,10 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
             </strong>
           </div>
           <div className="topbar-right">
-            <span className="local-indicator">
-              <span />
-              Personal space
-            </span>
+            <button className="icon-button quick-theme" onClick={toggleTheme}
+              aria-label={darkMode ? "Use light theme" : "Use dark theme"} title={darkMode ? "Use light theme" : "Use dark theme"}>
+              {darkMode ? <Sun size={19} /> : <Moon size={19} />}
+            </button>
             <button
               className="avatar small-avatar"
               aria-label="Workspace settings"
@@ -935,28 +933,9 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
           )}
           <section className="page-heading">
             <div>
-              <div className="eyebrow">
-                {project
-                  ? "YOUR PROJECT, YOUR PACE"
-                  : view === "today"
-                    ? new Date()
-                        .toLocaleDateString(undefined, {
-                          weekday: "long",
-                          month: "long",
-                          day: "numeric",
-                        })
-                        .toUpperCase()
-                    : "A CLEAR SPACE FOR YOUR NEXT BIG THING"}
-              </div>
               <h1>{heading}</h1>
-              <p>
-                {project?.description ??
-                  (view === "today"
-                    ? "Your due and overdue tasks. One thing at a time."
-                    : view === "all"
-                      ? "Find it, plan it, move it forward."
-                      : "A little structure. A lot more room to do your best work.")}
-              </p>
+              {project?.description && <p>{project.description}</p>}
+              {view === "today" && <p>Due today and overdue</p>}
             </div>
             <div className="heading-actions">
               {project && (
@@ -968,7 +947,7 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
                   <Settings size={19} />
                 </button>
               )}
-              <button className="primary" onClick={() => newTask()}>
+              <button className="primary" onClick={() => newTask(layout === "board" && matchMedia("(max-width: 700px)").matches ? phoneStatus : undefined)}>
                 <Plus size={18} />
                 New task
               </button>
@@ -987,7 +966,6 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
                       {workspace.projects.length.toString().padStart(2, "0")}
                     </strong>
                   </div>
-                  <span className="stat-note">Room for your ideas</span>
                 </div>
                 <div className="stat">
                   <span className="stat-icon purple">
@@ -1002,7 +980,6 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
                         .padStart(2, "0")}
                     </strong>
                   </div>
-                  <span className="stat-note">Good things in motion</span>
                 </div>
                 <div className="stat">
                   <span className="stat-icon amber">
@@ -1017,7 +994,6 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
                         .padStart(2, "0")}
                     </strong>
                   </div>
-                  <span className="stat-note">A little focus here</span>
                 </div>
                 <div className="stat">
                   <span className="stat-icon mint">
@@ -1027,30 +1003,17 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
                     <span>Completed</span>
                     <strong>{done.toString().padStart(2, "0")}</strong>
                   </div>
-                  <span className="stat-note">Every step counts</span>
                 </div>
               </section>
               <section className="momentum">
                 <div className="momentum-copy">
-                  <span className="momentum-icon">
-                    <Sparkles size={19} />
-                  </span>
-                  <div>
-                    <strong>
-                      {workspace.tasks.length
-                        ? "Keep your momentum going."
-                        : "Your next chapter starts here."}
-                    </strong>
-                    <span>
-                      {workspace.tasks.length
-                        ? `${done} of ${workspace.tasks.length} tasks complete. Small steps add up to something great.`
-                        : "Capture an idea, give it a next step, and make it happen."}
-                    </span>
-                  </div>
+                  <CheckCheck size={20} />
+                  <strong>Task completion</strong>
+                  <span>{done} of {workspace.tasks.length}</span>
                 </div>
                 <div className="momentum-progress">
                   <div>
-                    <span>Overall progress</span>
+                    <span>Complete</span>
                     <strong>{progress}%</strong>
                   </div>
                   <div className="progress-track">
@@ -1071,11 +1034,6 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
                       : "Your work"}
                   <span className="heading-count">{scoped.length}</span>
                 </h2>
-                <p>
-                  {view === "today"
-                    ? "Finish what matters. Leave room to breathe."
-                    : "From the first thought to the final checkmark."}
-                </p>
               </div>
               <div className="view-tabs" aria-label="Task view">
                 <button
@@ -1190,12 +1148,21 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
                 )}
                 {layout === "board" ? (
                   <div className="board">
+                    <div className="status-picker" role="group" aria-label="Board status">
+                      {STATUSES.map(s => (
+                        <button key={s} type="button" aria-pressed={phoneStatus === s}
+                          onClick={() => setPhoneStatus(s)}>
+                          {s}<span>{filtered.filter(task => task.status === s).length}</span>
+                        </button>
+                      ))}
+                    </div>
                     {STATUSES.map((s, index) => {
                       const Icon = statusIcons[index];
                       const tasks = filtered.filter((t) => t.status === s);
                       return (
                         <section
                           key={s}
+                          data-current={phoneStatus === s}
                           className={`board-column ${statusClass(s)} ${dropTarget === s ? "drop-target" : ""}`}
                           onDragOver={(e) => {
                             e.preventDefault();
@@ -1232,13 +1199,7 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
                                 <span>
                                   {query || priority !== "all"
                                     ? "No matching tasks"
-                                    : s === "Done"
-                                      ? "Your wins will live here"
-                                      : s === "In progress"
-                                        ? "Ready when you are"
-                                        : s === "Backlog"
-                                          ? "A home for your ideas"
-                                          : "A fresh start awaits"}
+                                    : "No tasks yet"}
                                 </span>
                               </div>
                             )}
@@ -1295,13 +1256,6 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
               </>
             )}
           </section>
-          <footer className="page-footer">
-            <span>
-              <span className="footer-mark">✳</span> Less busywork. More
-              meaningful work.
-            </span>
-            <span>Made for your own pace.</span>
-          </footer>
         </main>
       </div>
       {taskEditor && (
@@ -1402,7 +1356,7 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
               </button>
             )}
             <button className="secondary" onClick={() => { setSettings(false); onExit(); }}>Leave workspace</button>
-            <button className="secondary theme-toggle" onClick={() => setDarkMode((value) => !value)}>
+            <button className="secondary theme-toggle" onClick={toggleTheme}>
               {darkMode ? <Sun size={18} /> : <Moon size={18} />}
               {darkMode ? "Use light theme" : "Use dark theme"}
             </button>

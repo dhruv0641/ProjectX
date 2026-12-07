@@ -1,0 +1,68 @@
+.entry-page {
+  min-height: 100svh;
+  max-width: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  padding: 0;
+}
+.entry-content {
+  width: min(100%, 620px);
+  margin: auto;
+  padding: clamp(32px, 5vw, 80px);
+}
+.entry-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: clamp(36px, 7vh, 76px);
+}
+.entry-top .brand { padding: 0; }
+.entry-top button { min-height: 44px; min-width: 44px; }
+.entry-content h1 {
+  font-size: clamp(44px, 5vw, 70px);
+  letter-spacing: -.055em;
+  line-height: 1.04;
+}
+.entry-content h1 em { color: var(--green); font-style: normal; }
+.entry-content p { margin: 18px 0 28px; line-height: 1.6; color: var(--muted); }
+.entry-form { display: grid; gap: 10px; }
+.entry-form label { font-weight: 600; }
+.entry-form input {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 12px;
+  min-width: 0;
+  font-size: 16px;
+}
+.entry-form .primary { min-height: 48px; margin-top: 4px; }
+.entry-content small { display: block; margin-top: 18px; color: var(--muted); line-height: 1.5; }
+.entry-preview {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 50% 20%, var(--tint), var(--soft));
+  border-left: 1px solid var(--border);
+  padding: clamp(24px, 4vw, 60px);
+}
+.example-board {
+  width: min(100%, 540px);
+  background: var(--surface);
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  box-shadow: 0 18px 45px rgb(14 38 26 / 10%);
+}
+.example-head, .example-lanes span { display: flex; align-items: center; gap: 8px; }
+.example-head { margin-bottom: 20px; font-weight: 700; }
+.example-lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.example-lanes > div { min-height: 142px; border-radius: 8px; background: var(--soft); padding: 10px; }
+.example-lanes strong { color: var(--amber); font-size: 13px; }
+.example-lanes > div:nth-child(2) strong { color: var(--purple); }
+.example-lanes > div:last-child strong { color: var(--green); }
+.example-lanes span { margin-top: 12px; padding: 12px 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
+@media (max-width: 860px) {
+  .entry-page { grid-template-columns: 1fr; }
+  .entry-preview { display: none; }
+  .entry-content { padding: max(24px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left)); }
+}
