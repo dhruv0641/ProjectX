@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, Check, Columns3, LayoutGrid, Moon, Sun } from "lucide-react";
 import App from "./App";
 import "./entry.css";
@@ -15,7 +15,7 @@ export default function Entry() {
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
-  useState(() => { void supabase?.auth.getUser().then(({ data }) => { if (data.user) { setUser(data.user); setEntered(true); } }); });
+  useEffect(() => { void supabase?.auth.getUser().then(({ data }) => { if (data.user) { setUser(data.user); setEntered(true); } }); }, []);
 
   function toggleTheme() {
     const theme = darkMode ? "light" : "dark";
