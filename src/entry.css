@@ -36,6 +36,31 @@
   min-width: 0;
   font-size: 16px;
 }
+.fixed-username {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 12px;
+  font-size: 16px;
+}
+.password-field { position: relative; }
+.password-field input { width: 100%; padding-right: 56px; }
+.password-visibility {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--muted);
+  border-radius: 7px;
+}
+.password-visibility:hover, .password-visibility:focus-visible { color: var(--ink); background: var(--soft); }
+.reset-link { color: var(--green); text-decoration: underline; justify-self: start; min-height: 44px; }
+.entry-form .auth-message, .entry-form .auth-error { margin: 4px 0; }
 .entry-form .primary { min-height: 48px; margin-top: 4px; }
 .entry-content small { display: block; margin-top: 18px; color: var(--muted); line-height: 1.5; }
 .entry-preview {

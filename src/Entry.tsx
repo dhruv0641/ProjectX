@@ -1,27 +1,35 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, Check, Columns3, LayoutGrid, Moon, Sun } from "lucide-react";
+import { ArrowRight, Check, Columns3, Eye, EyeOff, LayoutGrid, Moon, Sun } from "lucide-react";
 import App from "./App";
 import "./entry.css";
 import { accountEmail, signIn, signOut, supabase } from "./supabase";
 
 const SESSION_KEY = "projectx.local-entry";
+const authLink = new URLSearchParams(window.location.hash.slice(1));
 
 export default function Entry() {
   const [entered, setEntered] = useState(() => sessionStorage.getItem(SESSION_KEY) === "yes");
   const [user, setUser] = useState<{ id: string; email?: string } | null>(null);
   const [darkMode, setDarkMode] = useState(() => document.documentElement.dataset.theme === "dark");
-  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [recovery, setRecovery] = useState(authLink.get("type") === "recovery");
+  const [resetRequested, setResetRequested] = useState(false);
+  const [message, setMessage] = useState(authLink.get("error_code") === "otp_expired" ? "That email link has expired. Request a new password link below." : "");
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   useEffect(() => {
+    const { data: { subscription } } = supabase?.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") { setRecovery(true); setEntered(false); }
+    }) ?? { data: { subscription: null } };
     void supabase?.auth.getUser().then(({ data }) => {
       if (data.user?.email?.toLowerCase() === accountEmail?.toLowerCase()) {
         setUser(data.user);
-        setEntered(true);
+        if (!recovery) setEntered(true);
       }
     });
-  }, []);
+    return () => subscription?.unsubscribe();
+  }, [recovery]);
 
   function toggleTheme() {
     const theme = darkMode ? "light" : "dark";
@@ -35,16 +43,44 @@ export default function Entry() {
     event.preventDefault();
     setAuthBusy(true); setAuthError("");
     try {
-      if (username.trim().toLowerCase() !== "dhruv0641" || !accountEmail) throw new Error("Check your username or account setup.");
+      if (!accountEmail) throw new Error("Account setup is incomplete.");
       const account = await signIn(accountEmail, password);
       setUser(account); setEntered(true); sessionStorage.setItem(SESSION_KEY, "yes");
       localStorage.setItem("projectx.profile-name", "Dhruv0641");
     }
-    catch (error) { setAuthError(error instanceof Error ? error.message : "Could not sign in."); }
+    catch (error) { setAuthError(error instanceof Error && error.message === "Invalid login credentials" ? "Incorrect password. Use Reset password below if needed." : error instanceof Error ? error.message : "Could not sign in."); }
     finally { setAuthBusy(false); }
   }
 
-  if (entered && user) return (
+  async function requestReset() {
+    setAuthBusy(true); setAuthError(""); setMessage("");
+    try {
+      if (!supabase || !accountEmail) throw new Error("Account setup is incomplete.");
+      const { error } = await supabase.auth.resetPasswordForEmail(accountEmail, { redirectTo: window.location.origin });
+      if (error) throw error;
+      setResetRequested(true);
+      setMessage("Check your email and open the newest password reset link.");
+    } catch (error) { setAuthError(error instanceof Error ? error.message : "Could not send reset email."); }
+    finally { setAuthBusy(false); }
+  }
+
+  async function updatePassword(event: FormEvent) {
+    event.preventDefault();
+    setAuthBusy(true); setAuthError("");
+    try {
+      if (!supabase) throw new Error("Account setup is incomplete.");
+      const current = await supabase.auth.getUser();
+      if (current.data.user?.email?.toLowerCase() !== accountEmail?.toLowerCase()) throw new Error("This reset link belongs to another account.");
+      const { data, error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      setUser(data.user); setEntered(true); setRecovery(false);
+      sessionStorage.setItem(SESSION_KEY, "yes");
+      window.history.replaceState(null, "", window.location.pathname);
+    } catch (error) { setAuthError(error instanceof Error ? error.message : "Could not update password."); }
+    finally { setAuthBusy(false); }
+  }
+
+  if (entered && user && !recovery) return (
     <App userId={user.id} profileName="Dhruv0641" darkMode={darkMode} toggleTheme={toggleTheme}
       onExit={() => { void signOut(); sessionStorage.removeItem(SESSION_KEY); setEntered(false); setUser(null); }}
     />
@@ -61,13 +97,17 @@ export default function Entry() {
         </div>
         <h1>Your personal<br /><em>workspace.</em></h1>
         <p>Plan projects, track tasks, and keep your notes together.</p>
-        <form className="entry-form" onSubmit={enter}>
-          <label htmlFor="username">Username</label>
-          <input id="username" autoComplete="username" required placeholder="Dhruv0641" value={username} onChange={e => setUsername(e.target.value)} />
-          <label htmlFor="password">Password</label>
-          <input id="password" type="password" autoComplete="current-password" required minLength={6} placeholder="Your password" value={password} onChange={e => setPassword(e.target.value)} />
+        <form className="entry-form" onSubmit={recovery ? updatePassword : enter}>
+          {!recovery && <><label>Username</label><div className="fixed-username">Dhruv0641</div></>}
+          <label htmlFor="password">{recovery ? "New password" : "Password"}</label>
+          <div className="password-field">
+            <input id="password" type={showPassword ? "text" : "password"} autoComplete={recovery ? "new-password" : "current-password"} required minLength={6} placeholder={recovery ? "Choose a new password" : "Your password"} value={password} onChange={e => setPassword(e.target.value)} />
+            <button type="button" className="password-visibility" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}>{showPassword ? <EyeOff size={20} /> : <Eye size={20} />}</button>
+          </div>
+          {message && <p className="auth-message" role="status">{message}</p>}
           {authError && <p className="auth-error" role="alert">{authError}</p>}
-          <button className="primary" type="submit" disabled={authBusy}>Sign in <ArrowRight size={18} /></button>
+          <button className="primary" type="submit" disabled={authBusy}>{recovery ? "Set new password" : "Sign in"} <ArrowRight size={18} /></button>
+          {!recovery && <button className="reset-link" type="button" onClick={() => void requestReset()} disabled={authBusy || resetRequested}>Reset password by email</button>}
         </form>
         <small>Your work syncs through your account and keeps a copy in this browser.</small>
       </div>
