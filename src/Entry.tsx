@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, Check, Columns3, Eye, EyeOff, LayoutGrid, Moon, Sun } from "lucide-react";
 import App from "./App";
+import InstallApp from "./InstallApp";
 import "./entry.css";
 import { accountEmail, signIn, signOut, supabase } from "./supabase";
 
@@ -20,16 +21,20 @@ export default function Entry() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authChecking, setAuthChecking] = useState(!!supabase);
   useEffect(() => {
-    if (!supabase) return;
+    const client = supabase;
+    if (!client) return;
     let active = true;
-    const { data: { subscription } } = supabase?.auth.onAuthStateChange((event) => {
+    const { data: { subscription } } = client.auth.onAuthStateChange((event) => {
       if (!active) return;
       if (event === "PASSWORD_RECOVERY") { setRecovery(true); setEntered(false); }
-    }) ?? { data: { subscription: null } };
-    void supabase.auth.getUser().then(({ data }) => {
+    });
+    void client.auth.getUser().then(async ({ data }) => {
       if (!active) return;
-      if (data.user?.email?.toLowerCase() === accountEmail?.toLowerCase()) {
-        setUser(data.user);
+      const cached = !data.user && !navigator.onLine ? await client.auth.getSession() : null;
+      if (!active) return;
+      const restoredUser = data.user ?? cached?.data.session?.user;
+      if (restoredUser && restoredUser.email?.toLowerCase() === accountEmail?.toLowerCase()) {
+        setUser(restoredUser);
         if (!recovery) setEntered(true);
       } else {
         setUser(null);
@@ -129,6 +134,7 @@ export default function Entry() {
           <button className="primary" type="submit" disabled={authBusy}>{recovery ? "Set new password" : "Sign in"} <ArrowRight size={18} /></button>
           {!recovery && <button className="reset-link" type="button" onClick={() => void requestReset()} disabled={authBusy || resetRequested}>Reset password by email</button>}
         </form>
+        <InstallApp />
         <small>Your work syncs through your account and keeps a copy in this browser.</small>
       </div>
       <aside className="entry-preview" aria-label="Example project board">

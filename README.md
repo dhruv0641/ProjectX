@@ -2,6 +2,10 @@
 
 A personal, responsive project workspace built with React, TypeScript, Vite, and Supabase.
 
+## Install from a browser
+
+Open `https://projectx-gray-iota.vercel.app/` and choose **Install app**. On Chrome or Edge, accept the browser's install prompt. On iPhone, use the browser's **Share → Add to Home Screen** option. The installed app opens in its own window with a ProjectX icon. Use the same account as the website; installing does not create a second workspace. The app shell can reopen offline after its first online visit, and browser-saved changes retry cloud sync when a connection returns. A first-time sign-in still needs internet.
+
 ## Run locally
 
 Requires Node.js 22.12+ (Node 24 recommended).

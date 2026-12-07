@@ -161,9 +161,35 @@ test("entry theme and password visibility", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
+test("install guidance appears when the browser has no prompt", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Install ProjectX" }).click();
+  await expect(page.getByRole("status")).toContainText("browser menu");
+  await page.getByRole("button", { name: "Close install instructions" }).click();
+  await expect(page.getByText("browser menu")).toHaveCount(0);
+});
+
+test("install button opens a browser install prompt", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const event = new Event("beforeinstallprompt", { cancelable: true }) as Event & {
+      prompt: () => Promise<void>;
+      userChoice: Promise<{ outcome: "accepted" }>;
+    };
+    event.prompt = async () => { document.body.dataset.prompted = "yes"; };
+    event.userChoice = Promise.resolve({ outcome: "accepted" });
+    window.dispatchEvent(event);
+  });
+  await page.getByRole("button", { name: "Install ProjectX" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-prompted", "yes");
+  await expect(page.getByRole("button", { name: "Install ProjectX" })).toHaveCount(0);
+});
+
 test.describe("mobile", () => {
 test.use({ viewport: { width: 390, height: 844 } });
 test("mobile navigation and task deletion", async ({ page }) => {
+  await expect(page.getByRole("button", { name: "Install ProjectX" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await page.getByRole("button", { name: "Open navigation" }).click();
   await expect(page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
   await page.getByRole("button", { name: "Close navigation" }).click();
@@ -174,5 +200,11 @@ test("mobile navigation and task deletion", async ({ page }) => {
   await page.getByRole("button", { name: "Edit Mobile task" }).click();
   await page.getByRole("button", { name: "Delete task" }).click();
   await expect(page.locator(".task-card")).toHaveCount(0);
+});
+test("small phone keeps install and login controls on screen", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Install ProjectX" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
 });

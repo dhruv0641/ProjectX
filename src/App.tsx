@@ -50,6 +50,7 @@ import {
 } from "./model";
 import { loadCloudWorkspace, saveCloudWorkspace, subscribeToWorkspace, supabase } from "./supabase";
 import { shouldSeedCloud } from "./sync";
+import InstallApp from "./InstallApp";
 
 type View = "overview" | "today" | "all" | string;
 const statusIcons = [CircleDashed, Circle, CircleDashed, CircleCheck];
@@ -494,7 +495,11 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
   const workspaceRef = useRef(initial.workspace);
   const localRevision = useRef(0);
   const pullRequest = useRef(0);
-  const unsynced = useRef(false);
+  const pendingSyncKey = `projectx.pending-sync.${userId}`;
+  const unsynced = useRef((() => {
+    try { return localStorage.getItem(pendingSyncKey) === "yes"; }
+    catch { return false; }
+  })());
   const writeQueue = useRef(Promise.resolve());
   const importRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -512,6 +517,7 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
     if (!supabase) return;
     pullRequest.current++;
     unsynced.current = true;
+    try { localStorage.setItem(pendingSyncKey, "yes"); } catch { /* Browser storage may be unavailable. */ }
     setCloudStatus("syncing");
     pendingCloudWrites.current++;
     const write = writeQueue.current.then(() => saveCloudWorkspace(userId, next));
@@ -519,6 +525,7 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
     void write.then(() => {
       if (workspaceRef.current === next) {
         unsynced.current = false;
+        try { localStorage.removeItem(pendingSyncKey); } catch { /* Keep the in-memory state. */ }
         setCloudError("");
         setCloudStatus("synced");
       }
@@ -985,6 +992,7 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
             </strong>
           </div>
           <div className="topbar-right">
+            <InstallApp compact />
             <button className="icon-button quick-theme" onClick={toggleTheme}
               aria-label={darkMode ? "Use light theme" : "Use dark theme"} title={darkMode ? "Use light theme" : "Use dark theme"}>
               {darkMode ? <Sun size={19} /> : <Moon size={19} />}
