@@ -1256,6 +1256,13 @@ h1 {
   color: var(--muted);
   line-height: 1.8;
 }
+.settings-body form {
+  display: grid;
+  gap: 12px;
+}
+.settings-body form .secondary {
+  justify-self: start;
+}
 .backup-button {
   display: flex;
   align-items: center;

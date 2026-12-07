@@ -476,6 +476,9 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
   const [taskEditor, setTaskEditor] = useState<Task | null>(null);
   const [projectEditor, setProjectEditor] = useState<Project | null>(null);
   const [settings, setSettings] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordMessage, setPasswordMessage] = useState("");
   const [mobileNav, setMobileNav] = useState(false);
   const closeNav = useCallback(() => setMobileNav(false), []);
   const [phoneStatus, setPhoneStatus] = useState<Status>("To do");
@@ -1344,11 +1347,27 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
                 </p>
               </div>
             </div>
-            <p>
-              Your work is stored in this browser on this device. Export a
-              backup to keep a copy or move it to another browser. Cross-device
-              sync and shared accounts are not enabled.
-            </p>
+            <p>Your work syncs through your account and keeps a copy in this browser. Export a backup for an extra copy.</p>
+            <form onSubmit={(event) => {
+              event.preventDefault();
+              if (!supabase) return;
+              setPasswordBusy(true);
+              setPasswordMessage("");
+              void supabase.auth.updateUser({ password: newPassword })
+                .then(({ error }) => {
+                  if (error) throw error;
+                  setNewPassword("");
+                  setPasswordMessage("Password updated. Use it to sign in on both devices.");
+                })
+                .catch((error: unknown) => setPasswordMessage(error instanceof Error ? error.message : "Could not update password."))
+                .finally(() => setPasswordBusy(false));
+            }}>
+              <label htmlFor="account-password">Change account password
+                <input id="account-password" type="password" autoComplete="new-password" minLength={6} required placeholder="New password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
+              </label>
+              <button className="secondary" type="submit" disabled={passwordBusy}>Update password</button>
+              {passwordMessage && <p role="status">{passwordMessage}</p>}
+            </form>
             <button
               className="backup-button"
               onClick={() => {

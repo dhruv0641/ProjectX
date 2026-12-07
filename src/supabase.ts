@@ -21,7 +21,11 @@ export async function loadCloudWorkspace(profileName: string, userId: string) {
   const { data, error } = await supabase.from("workspaces").select("workspace,updated_at")
     .eq("profile_name", profileName).eq("user_id", userId).maybeSingle();
   if (error) throw error;
-  return data ? { workspace: data.workspace as Workspace, updatedAt: data.updated_at as string } : null;
+  if (data) return { workspace: data.workspace as Workspace, updatedAt: data.updated_at as string };
+  const legacy = await supabase.from("workspaces").select("workspace,updated_at")
+    .eq("user_id", userId).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+  if (legacy.error) throw legacy.error;
+  return legacy.data ? { workspace: legacy.data.workspace as Workspace, updatedAt: legacy.data.updated_at as string } : null;
 }
 
 export async function saveCloudWorkspace(profileName: string, userId: string, workspace: Workspace) {
