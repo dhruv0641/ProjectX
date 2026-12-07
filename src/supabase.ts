@@ -32,12 +32,12 @@ export async function saveCloudWorkspace(userId: string, workspace: Workspace) {
   if (error) throw error;
 }
 
-export function subscribeToWorkspace(userId: string, onWorkspace: (workspace: Workspace) => void) {
+export function subscribeToWorkspace(userId: string, onChanged: () => void) {
   if (!supabase) return () => {};
   const channel = supabase.channel(`workspace:${userId}`).on(
     "postgres_changes",
     { event: "UPDATE", schema: "public", table: "user_workspaces", filter: `user_id=eq.${userId}` },
-    (payload) => onWorkspace((payload.new as { workspace: Workspace }).workspace),
+    () => onChanged(),
   ).subscribe();
   return () => { void supabase.removeChannel(channel); };
 }

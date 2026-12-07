@@ -16,8 +16,11 @@ Create a `.env.local` with `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`,
 ```sh
 npm run build
 npm test
+npm run test:ui
 npm run preview
 ```
+
+The browser tests use a local QA page and an installed Chrome browser. They cover workspace controls without using a production account. Supabase authorization and cross-device delivery still require a signed-in live check.
 
 ## Included
 

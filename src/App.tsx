@@ -49,6 +49,7 @@ import {
   type Workspace,
 } from "./model";
 import { loadCloudWorkspace, saveCloudWorkspace, subscribeToWorkspace, supabase } from "./supabase";
+import { shouldSeedCloud } from "./sync";
 
 type View = "overview" | "today" | "all" | string;
 const statusIcons = [CircleDashed, Circle, CircleDashed, CircleCheck];
@@ -491,6 +492,8 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
   const [cloudError, setCloudError] = useState("");
   const pendingCloudWrites = useRef(0);
   const workspaceRef = useRef(initial.workspace);
+  const localRevision = useRef(0);
+  const pullRequest = useRef(0);
   const unsynced = useRef(false);
   const writeQueue = useRef(Promise.resolve());
   const importRef = useRef<HTMLInputElement>(null);
@@ -507,6 +510,7 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
   }, []);
   function queueCloudSave(next: Workspace) {
     if (!supabase) return;
+    pullRequest.current++;
     unsynced.current = true;
     setCloudStatus("syncing");
     pendingCloudWrites.current++;
@@ -528,41 +532,34 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
   useEffect(() => {
     if (!supabase) return;
     let active = true;
-    const pullCloudWorkspace = () => loadCloudWorkspace(userId).then((remote) => {
-      if (!active || pendingCloudWrites.current) return;
-      const local = workspaceRef.current;
-      const localHasWork = local.tasks.length > 0 || local.projects.length > 1 || local.projects.some((project) => project.notes);
-      if (unsynced.current || (localHasWork && (!remote || (!remote.workspace.tasks.length && local.tasks.length)))) {
-        queueCloudSave(local);
-        return;
-      }
-      if (remote) {
-        const checked = validateWorkspace(remote.workspace);
-        workspaceRef.current = checked;
-        setWorkspace(checked);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(checked));
-      }
-      setCloudError("");
-      setCloudStatus("synced");
-    }).catch((error: unknown) => {
-      if (active) {
-        setCloudError(error instanceof Error ? error.message : "Cloud load failed.");
-        setCloudStatus("error");
-      }
-    });
-    void pullCloudWorkspace();
-    const poll = window.setInterval(() => void pullCloudWorkspace(), 3000);
-    const unsubscribe = subscribeToWorkspace(userId, (remote) => {
-      if (!active || pendingCloudWrites.current || unsynced.current) return;
-      try {
-        const checked = validateWorkspace(remote);
-        workspaceRef.current = checked;
-        setWorkspace(checked);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(checked));
+    const pullCloudWorkspace = () => {
+      const revisionAtStart = localRevision.current;
+      const requestId = ++pullRequest.current;
+      return loadCloudWorkspace(userId).then((remote) => {
+        if (!active || pendingCloudWrites.current || revisionAtStart !== localRevision.current || requestId !== pullRequest.current) return;
+        const local = workspaceRef.current;
+        if (unsynced.current || shouldSeedCloud(local, remote?.workspace ?? null)) {
+          queueCloudSave(local);
+          return;
+        }
+        if (remote) {
+          const checked = validateWorkspace(remote.workspace);
+          workspaceRef.current = checked;
+          setWorkspace(checked);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(checked));
+        }
         setCloudError("");
         setCloudStatus("synced");
-      } catch { setCloudStatus("error"); }
-    });
+      }).catch((error: unknown) => {
+        if (active && requestId === pullRequest.current && revisionAtStart === localRevision.current && !pendingCloudWrites.current) {
+          setCloudError(error instanceof Error ? error.message : "Cloud load failed.");
+          setCloudStatus("error");
+        }
+      });
+    };
+    void pullCloudWorkspace();
+    const poll = window.setInterval(() => void pullCloudWorkspace(), 3000);
+    const unsubscribe = subscribeToWorkspace(userId, () => { void pullCloudWorkspace(); });
     return () => { active = false; window.clearInterval(poll); unsubscribe(); };
   }, [userId]);
   useEffect(() => {
@@ -576,6 +573,7 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
       try {
         if (e.newValue) {
           const checked = validateWorkspace(JSON.parse(e.newValue));
+          localRevision.current++;
           workspaceRef.current = checked;
           setWorkspace(checked);
           setPaused(false);
@@ -603,6 +601,7 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
     }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      localRevision.current++;
       workspaceRef.current = next;
       setWorkspace(next);
       queueCloudSave(next);
