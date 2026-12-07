@@ -457,9 +457,10 @@ function ProjectEditor({
     </Modal>
   );
 }
-export default function App({ onExit, profileName, darkMode, toggleTheme }: {
+export default function App({ onExit, profileName, userId, darkMode, toggleTheme }: {
   onExit: () => void;
   profileName: string;
+  userId: string;
   darkMode: boolean;
   toggleTheme: () => void;
 }) {
@@ -499,18 +500,18 @@ export default function App({ onExit, profileName, darkMode, toggleTheme }: {
   useEffect(() => {
     if (!supabase) return;
     let active = true;
-    const pullCloudWorkspace = () => loadCloudWorkspace(profileName).then((remote) => {
+    const pullCloudWorkspace = () => loadCloudWorkspace(profileName, userId).then((remote) => {
       if (!active) return;
       if (remote) {
         const checked = validateWorkspace(remote.workspace);
         setWorkspace(checked);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(checked));
-      } else void saveCloudWorkspace(profileName, initial.workspace);
+      } else void saveCloudWorkspace(profileName, userId, initial.workspace);
       setCloudStatus("synced");
     }).catch(() => { if (active) setCloudStatus("error"); });
     void pullCloudWorkspace();
     const poll = window.setInterval(() => void pullCloudWorkspace(), 3000);
-    const unsubscribe = subscribeToWorkspace(profileName, (remote) => {
+    const unsubscribe = subscribeToWorkspace(profileName, userId, (remote) => {
       if (!active) return;
       try {
         const checked = validateWorkspace(remote);
@@ -520,7 +521,7 @@ export default function App({ onExit, profileName, darkMode, toggleTheme }: {
       } catch { setCloudStatus("error"); }
     });
     return () => { active = false; window.clearInterval(poll); unsubscribe(); };
-  }, [profileName]);
+  }, [profileName, userId]);
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 7000);
@@ -560,7 +561,7 @@ export default function App({ onExit, profileName, darkMode, toggleTheme }: {
       setWorkspace(next);
       if (supabase) {
         setCloudStatus("syncing");
-        void saveCloudWorkspace(profileName, next).then(() => setCloudStatus("synced")).catch(() => setCloudStatus("error"));
+        void saveCloudWorkspace(profileName, userId, next).then(() => setCloudStatus("synced")).catch(() => setCloudStatus("error"));
       }
       setStorageError("");
       setPaused(false);
