@@ -32,7 +32,7 @@ npm run preview
 
 ## Data and current scope
 
-Data is saved to localStorage under `projectx.workspace.v1`. The entry screen is a local profile prompt, not authentication. It does not verify a Google account or restrict access on a shared device. There is no backend, cross-device sync, or shared-user access. Clearing browser data removes the workspace; export backups from **Settings & backups** regularly. Import replaces the workspace after confirmation. The app starts empty with a Personal project.
+Data is saved locally under `projectx.workspace.v1` and, when Supabase environment variables are configured, synced to the `workspaces` table. The entry screen is still a local profile prompt, not authentication. Configure `.env` from `.env.example`, and run the SQL in Supabase to create the table. Export backups from **Settings & backups** regularly. Import replaces the workspace after confirmation.
 
 Browser storage updates are synchronous; opening multiple editors in separate tabs can still overwrite changes to the same task. Avoid simultaneous editing until server-side concurrency is added. Notes save when the editor loses focus; a Save notes button is also available.
 

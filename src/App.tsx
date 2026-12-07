@@ -48,6 +48,7 @@ import {
   type Task,
   type Workspace,
 } from "./model";
+import { loadCloudWorkspace, saveCloudWorkspace, supabase } from "./supabase";
 
 type View = "overview" | "today" | "all" | string;
 const statusIcons = [CircleDashed, Circle, CircleDashed, CircleCheck];
@@ -436,6 +437,7 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
   const [notice, setNotice] = useState("");
   const [undo, setUndo] = useState<Task | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
+  const [cloudStatus, setCloudStatus] = useState<"off" | "syncing" | "synced" | "error">(supabase ? "syncing" : "off");
   const [dropTarget, setDropTarget] = useState<Status | null>(null);
   const [today, setToday] = useState(localDate());
   const importRef = useRef<HTMLInputElement>(null);
@@ -450,6 +452,27 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
     const timer = window.setInterval(() => setToday(localDate()), 60000);
     return () => clearInterval(timer);
   }, []);
+  useEffect(() => {
+    if (!supabase) return;
+    let cancelled = false;
+    void loadCloudWorkspace(profileName).then((remote) => {
+      if (cancelled) return;
+      if (remote) {
+        try {
+          const checked = validateWorkspace(remote);
+          setWorkspace(checked);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(checked));
+        } catch {
+          setCloudStatus("error");
+          return;
+        }
+      } else {
+        void saveCloudWorkspace(profileName, initial.workspace);
+      }
+      setCloudStatus("synced");
+    }).catch(() => { if (!cancelled) setCloudStatus("error"); });
+    return () => { cancelled = true; };
+  }, [profileName]);
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 7000);
@@ -487,6 +510,12 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       setWorkspace(next);
+      if (supabase) {
+        setCloudStatus("syncing");
+        void saveCloudWorkspace(profileName, next)
+          .then(() => setCloudStatus("synced"))
+          .catch(() => setCloudStatus("error"));
+      }
       setStorageError("");
       setPaused(false);
       return true;
@@ -959,7 +988,8 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
                   aria-label="Project settings"
                   onClick={() => setProjectEditor(project)}
                 >
-                  <Settings size={19} />
+          <Settings size={19} />
+          {supabase && <small>Cloud sync: {cloudStatus}</small>}
                 </button>
               )}
               <button className="primary" onClick={() => newTask()}>
