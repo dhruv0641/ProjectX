@@ -43,6 +43,30 @@ body {
 :root[data-theme="dark"] .task-card,
 :root[data-theme="dark"] .modal { background-color: #17211c; color: var(--ink); }
 .theme-toggle { display: flex; align-items: center; gap: 10px; }
+:root[data-theme="dark"] .main-shell,
+:root[data-theme="dark"] .topbar,
+:root[data-theme="dark"] .stat,
+:root[data-theme="dark"] .momentum,
+:root[data-theme="dark"] .board-column,
+:root[data-theme="dark"] .task-card,
+:root[data-theme="dark"] .view-tabs,
+:root[data-theme="dark"] .filter-control,
+:root[data-theme="dark"] .search,
+:root[data-theme="dark"] .quiet-card {
+  background: #1b2721;
+  border-color: #304138;
+  color: #e5eee9;
+}
+:root[data-theme="dark"] .view-tabs button.selected,
+:root[data-theme="dark"] .filter-control select,
+:root[data-theme="dark"] .search input { background: #25352d; color: #e5eee9; }
+:root[data-theme="dark"] .page-heading p,
+:root[data-theme="dark"] .work-header p,
+:root[data-theme="dark"] .task-description,
+:root[data-theme="dark"] .stat-note,
+:root[data-theme="dark"] .breadcrumb,
+:root[data-theme="dark"] .quiet-card p { color: #a6b7ad; }
+:root[data-theme="dark"] .column-tasks { background: #152019; }
 button,
 input,
 select,
