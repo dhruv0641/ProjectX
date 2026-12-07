@@ -34,7 +34,7 @@ npm run preview
 
 Sign in with username `Dhruv0641` and the password for the Supabase account configured by `VITE_ACCOUNT_EMAIL`. The password is never stored in the repository. Supabase stores the account and workspace; the browser also keeps a local copy under `projectx.workspace.v1`. Changes sync across signed-in devices, with polling as a fallback when realtime is unavailable. If both devices edit the same workspace at once, the most recent whole-workspace save wins. Export backups from **Settings & backups** regularly.
 
-Create the single account in Supabase Authentication > Users with email `dobariyadhurvvipulbhai+projectx@gmail.com`, set its password, and mark it confirmed. Notes save when the editor loses focus; a Save notes button is also available.
+The account uses the existing Supabase Auth user `dobariyadhurvvipulbhai@gmail.com`. Its email must be confirmed and its password set in Supabase before signing in. Notes save when the editor loses focus; a Save notes button is also available.
 
 ## Vercel
 
