@@ -131,15 +131,9 @@ export function validateWorkspace(value: unknown): Workspace {
   return w;
 }
 export const STORAGE_KEY = "projectx.workspace.v1";
-export function userStorageKey(userId: string): string {
-  return `${STORAGE_KEY}.${userId}`;
-}
-export function loadWorkspace(storageKey = STORAGE_KEY): {
-  workspace: Workspace;
-  error: string;
-} {
+export function loadWorkspace(): { workspace: Workspace; error: string } {
   try {
-    const raw = localStorage.getItem(storageKey);
+    const raw = localStorage.getItem(STORAGE_KEY);
     return {
       workspace: raw ? validateWorkspace(JSON.parse(raw)) : createWorkspace(),
       error: "",

@@ -37,7 +37,7 @@ import {
   COLORS,
   PRIORITIES,
   STATUSES,
-  userStorageKey,
+  STORAGE_KEY,
   isToday,
   loadWorkspace,
   localDate,
@@ -48,7 +48,6 @@ import {
   type Task,
   type Workspace,
 } from "./model";
-import { loadCloudWorkspace, saveCloudWorkspace } from "./supabase";
 
 type View = "overview" | "today" | "all" | string;
 const statusIcons = [CircleDashed, Circle, CircleDashed, CircleCheck];
@@ -420,17 +419,8 @@ function ProjectEditor({
     </Modal>
   );
 }
-export default function App({
-  onExit,
-  profileName,
-  userId,
-}: {
-  onExit: () => void;
-  profileName: string;
-  userId: string;
-}) {
-  const storageKey = userStorageKey(userId);
-  const [initial] = useState(() => loadWorkspace(storageKey));
+export default function App({ onExit, profileName }: { onExit: () => void; profileName: string }) {
+  const [initial] = useState(loadWorkspace);
   const [workspace, setWorkspace] = useState(initial.workspace);
   const [storageError, setStorageError] = useState(initial.error);
   const [paused, setPaused] = useState(!!initial.error);
@@ -446,13 +436,6 @@ export default function App({
   const [notice, setNotice] = useState("");
   const [undo, setUndo] = useState<Task | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
-  const [cloudStatus, setCloudStatus] = useState<
-    "syncing" | "synced" | "error"
-  >("syncing");
-  const [cloudReady, setCloudReady] = useState(false);
-  const [retryCount, setRetryCount] = useState(0);
-  const saveQueue = useRef(Promise.resolve());
-  const saveRevision = useRef(0);
   const [dropTarget, setDropTarget] = useState<Status | null>(null);
   const [today, setToday] = useState(localDate());
   const importRef = useRef<HTMLInputElement>(null);
@@ -468,40 +451,13 @@ export default function App({
     return () => clearInterval(timer);
   }, []);
   useEffect(() => {
-    let cancelled = false;
-    setCloudStatus("syncing");
-    void loadCloudWorkspace(userId)
-      .then(async (remote) => {
-        if (cancelled) return;
-        if (remote) {
-          localStorage.setItem(storageKey, JSON.stringify(remote));
-          setWorkspace(remote);
-          setPaused(false);
-          setStorageError("");
-        } else {
-          if (initial.error) throw new Error(initial.error);
-          await saveCloudWorkspace(userId, initial.workspace);
-        }
-        if (!cancelled) {
-          setCloudStatus("synced");
-          setCloudReady(true);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setCloudStatus("error");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, storageKey, retryCount]);
-  useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 7000);
     return () => clearTimeout(timer);
   }, [notice]);
   useEffect(() => {
     function onStorage(e: StorageEvent) {
-      if (e.key !== storageKey) return;
+      if (e.key !== STORAGE_KEY) return;
       try {
         if (e.newValue) {
           setWorkspace(validateWorkspace(JSON.parse(e.newValue)));
@@ -522,31 +478,15 @@ export default function App({
     }
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [storageKey]);
+  }, []);
   function commit(next: Workspace, force = false) {
-    if (!cloudReady) {
-      setNotice("Cloud workspace is not ready yet.");
-      return false;
-    }
     if (paused && !force) {
       setNotice("Saving is paused. Open Settings to recover your workspace.");
       return false;
     }
     try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       setWorkspace(next);
-      setCloudStatus("syncing");
-      const revision = ++saveRevision.current;
-      saveQueue.current = saveQueue.current
-        .catch(() => {})
-        .then(() => saveCloudWorkspace(userId, next));
-      void saveQueue.current
-        .then(() => {
-          if (revision === saveRevision.current) setCloudStatus("synced");
-        })
-        .catch(() => {
-          if (revision === saveRevision.current) setCloudStatus("error");
-        });
       setStorageError("");
       setPaused(false);
       return true;
@@ -801,34 +741,6 @@ export default function App({
       </article>
     );
   }
-  if (!cloudReady)
-    return (
-      <main className="entry-page">
-        <div className="entry-content">
-          <h1>
-            {cloudStatus === "error"
-              ? "Cloud sync needs attention"
-              : "Opening your workspace…"}
-          </h1>
-          <p>
-            {cloudStatus === "error"
-              ? "Your workspace could not be loaded from Supabase. Check that the setup SQL and Google provider are configured, then try again."
-              : "Loading your private projects and tasks."}
-          </p>
-          {cloudStatus === "error" && (
-            <button
-              className="primary"
-              onClick={() => setRetryCount((n) => n + 1)}
-            >
-              Try again
-            </button>
-          )}
-          <button className="secondary" onClick={onExit}>
-            Sign out
-          </button>
-        </div>
-      </main>
-    );
   return (
     <div className="app-shell">
       <button
@@ -968,8 +880,7 @@ export default function App({
           <div className="profile">
             <span className="avatar">ME</span>
             <div>
-              {profileName}
-              <span>Personal · Cloud sync: {cloudStatus}</span>
+              {profileName}<span>Personal · Saved on this browser</span>
             </div>
           </div>
         </div>
@@ -1473,7 +1384,7 @@ export default function App({
                 onClick={() => {
                   try {
                     download(
-                      localStorage.getItem(storageKey) || "{}",
+                      localStorage.getItem(STORAGE_KEY) || "{}",
                       `projectx-recovery-${today}.json`,
                     );
                   } catch {
@@ -1484,18 +1395,10 @@ export default function App({
                 Export unreadable data for recovery
               </button>
             )}
-            <button
-              className="secondary"
-              onClick={() => {
-                setSettings(false);
-                onExit();
-              }}
-            >
-              Leave workspace
-            </button>
+            <button className="secondary" onClick={() => { setSettings(false); onExit(); }}>Leave workspace</button>
             <div className="settings-footnote">
               <Check size={17} />
-              Signed in with Google. Workspace syncs to Supabase.
+              Local access only. No data sent to a server.
             </div>
           </div>
         </Modal>
