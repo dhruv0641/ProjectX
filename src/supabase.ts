@@ -1,28 +1,34 @@
 import { createClient } from "@supabase/supabase-js";
-import type { Workspace } from "./model";
+import { validateWorkspace, type Workspace } from "./model";
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
-
+const url = import.meta.env.VITE_SUPABASE_URL;
+const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 export const supabase = url && key ? createClient(url, key) : null;
 
-export async function loadCloudWorkspace(profileName: string) {
-  if (!supabase) return null;
+export async function loadCloudWorkspace(
+  userId: string,
+): Promise<Workspace | null> {
+  if (!supabase) throw new Error("Supabase is not configured.");
   const { data, error } = await supabase
-    .from("workspaces")
+    .from("user_workspaces")
     .select("workspace")
-    .eq("profile_name", profileName)
+    .eq("user_id", userId)
     .maybeSingle();
   if (error) throw error;
-  return (data?.workspace as Workspace | undefined) ?? null;
+  return data ? validateWorkspace(data.workspace) : null;
 }
 
-export async function saveCloudWorkspace(profileName: string, workspace: Workspace) {
-  if (!supabase) return;
-  const { error } = await supabase.from("workspaces").upsert({
-    profile_name: profileName,
-    workspace,
-    updated_at: new Date().toISOString(),
-  });
+export async function saveCloudWorkspace(
+  userId: string,
+  workspace: Workspace,
+): Promise<void> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const { error } = await supabase
+    .from("user_workspaces")
+    .upsert({
+      user_id: userId,
+      workspace,
+      updated_at: new Date().toISOString(),
+    });
   if (error) throw error;
 }
