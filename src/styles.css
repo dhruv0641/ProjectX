@@ -13,12 +13,36 @@
   --sidebar: #f4f6f1;
   --shadow: 0 4px 16px #223d2c06;
 }
+:root[data-theme="dark"] {
+  color: #e5eee9;
+  background: #121815;
+  --ink: #e5eee9;
+  --muted: #9aaba2;
+  --green: #79c49f;
+  --border: #2d3b34;
+  --sidebar: #18211d;
+  --shadow: 0 4px 18px #00000040;
+}
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
+  background: var(--page, #fbfcfa);
+  color: var(--ink);
 }
+:root[data-theme="dark"] body { --page: #121815; }
+:root[data-theme="dark"] button:hover { background: #26352e; }
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] textarea,
+:root[data-theme="dark"] dialog { background: #1b2621; color: var(--ink); border-color: var(--border); }
+:root[data-theme="dark"] .main,
+:root[data-theme="dark"] .content,
+:root[data-theme="dark"] .card,
+:root[data-theme="dark"] .task-card,
+:root[data-theme="dark"] .modal { background-color: #17211c; color: var(--ink); }
+.theme-toggle { display: flex; align-items: center; gap: 10px; }
 button,
 input,
 select,

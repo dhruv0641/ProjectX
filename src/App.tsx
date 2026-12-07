@@ -22,6 +22,7 @@ import {
   LayoutGrid,
   List,
   Menu,
+  Moon,
   MoreHorizontal,
   Plus,
   Search,
@@ -432,12 +433,17 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
   const [taskEditor, setTaskEditor] = useState<Task | null>(null);
   const [projectEditor, setProjectEditor] = useState<Project | null>(null);
   const [settings, setSettings] = useState(false);
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem("projectx.theme") === "dark");
   const [mobileNav, setMobileNav] = useState(false);
   const [notice, setNotice] = useState("");
   const [undo, setUndo] = useState<Task | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<Status | null>(null);
   const [today, setToday] = useState(localDate());
+  useEffect(() => {
+    document.documentElement.dataset.theme = darkMode ? "dark" : "light";
+    localStorage.setItem("projectx.theme", darkMode ? "dark" : "light");
+  }, [darkMode]);
   const importRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const project = workspace.projects.find((p) => p.id === view);
@@ -1396,6 +1402,10 @@ export default function App({ onExit, profileName }: { onExit: () => void; profi
               </button>
             )}
             <button className="secondary" onClick={() => { setSettings(false); onExit(); }}>Leave workspace</button>
+            <button className="secondary theme-toggle" onClick={() => setDarkMode((value) => !value)}>
+              {darkMode ? <Sun size={18} /> : <Moon size={18} />}
+              {darkMode ? "Use light theme" : "Use dark theme"}
+            </button>
             <div className="settings-footnote">
               <Check size={17} />
               Local access only. No data sent to a server.
