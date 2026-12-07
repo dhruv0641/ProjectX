@@ -48,6 +48,7 @@ import {
   type Task,
   type Workspace,
 } from "./model";
+import { loadCloudWorkspace, saveCloudWorkspace, subscribeToWorkspace, supabase } from "./supabase";
 
 type View = "overview" | "today" | "all" | string;
 const statusIcons = [CircleDashed, Circle, CircleDashed, CircleCheck];
@@ -482,6 +483,7 @@ export default function App({ onExit, profileName, darkMode, toggleTheme }: {
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<Status | null>(null);
   const [today, setToday] = useState(localDate());
+  const [cloudStatus, setCloudStatus] = useState<"offline" | "syncing" | "synced" | "error">(supabase ? "syncing" : "offline");
   const importRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const project = workspace.projects.find((p) => p.id === view);
@@ -494,6 +496,29 @@ export default function App({ onExit, profileName, darkMode, toggleTheme }: {
     const timer = window.setInterval(() => setToday(localDate()), 60000);
     return () => clearInterval(timer);
   }, []);
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+    void loadCloudWorkspace(profileName).then((remote) => {
+      if (!active) return;
+      if (remote) {
+        const checked = validateWorkspace(remote.workspace);
+        setWorkspace(checked);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(checked));
+      } else void saveCloudWorkspace(profileName, initial.workspace);
+      setCloudStatus("synced");
+    }).catch(() => { if (active) setCloudStatus("error"); });
+    const unsubscribe = subscribeToWorkspace(profileName, (remote) => {
+      if (!active) return;
+      try {
+        const checked = validateWorkspace(remote);
+        setWorkspace(checked);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(checked));
+        setCloudStatus("synced");
+      } catch { setCloudStatus("error"); }
+    });
+    return () => { active = false; unsubscribe(); };
+  }, [profileName]);
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 7000);
@@ -531,6 +556,10 @@ export default function App({ onExit, profileName, darkMode, toggleTheme }: {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       setWorkspace(next);
+      if (supabase) {
+        setCloudStatus("syncing");
+        void saveCloudWorkspace(profileName, next).then(() => setCloudStatus("synced")).catch(() => setCloudStatus("error"));
+      }
       setStorageError("");
       setPaused(false);
       return true;
@@ -1362,7 +1391,7 @@ export default function App({ onExit, profileName, darkMode, toggleTheme }: {
             </button>
             <div className="settings-footnote">
               <Check size={17} />
-              Local access only. No data sent to a server.
+              {supabase ? `Cloud sync ${cloudStatus}.` : "Local storage only."}
             </div>
           </div>
         </Modal>
