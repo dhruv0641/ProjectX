@@ -499,7 +499,7 @@ export default function App({ onExit, profileName, darkMode, toggleTheme }: {
   useEffect(() => {
     if (!supabase) return;
     let active = true;
-    void loadCloudWorkspace(profileName).then((remote) => {
+    const pullCloudWorkspace = () => loadCloudWorkspace(profileName).then((remote) => {
       if (!active) return;
       if (remote) {
         const checked = validateWorkspace(remote.workspace);
@@ -508,6 +508,8 @@ export default function App({ onExit, profileName, darkMode, toggleTheme }: {
       } else void saveCloudWorkspace(profileName, initial.workspace);
       setCloudStatus("synced");
     }).catch(() => { if (active) setCloudStatus("error"); });
+    void pullCloudWorkspace();
+    const poll = window.setInterval(() => void pullCloudWorkspace(), 3000);
     const unsubscribe = subscribeToWorkspace(profileName, (remote) => {
       if (!active) return;
       try {
@@ -517,7 +519,7 @@ export default function App({ onExit, profileName, darkMode, toggleTheme }: {
         setCloudStatus("synced");
       } catch { setCloudStatus("error"); }
     });
-    return () => { active = false; unsubscribe(); };
+    return () => { active = false; window.clearInterval(poll); unsubscribe(); };
   }, [profileName]);
   useEffect(() => {
     if (!notice) return;
