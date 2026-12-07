@@ -16,31 +16,27 @@ export async function signIn(email: string, password: string) {
 
 export async function signOut() { if (supabase) await supabase.auth.signOut(); }
 
-export async function loadCloudWorkspace(profileName: string, userId: string) {
+export async function loadCloudWorkspace(userId: string) {
   if (!supabase) return null;
-  const { data, error } = await supabase.from("workspaces").select("workspace,updated_at")
-    .eq("profile_name", profileName).eq("user_id", userId).maybeSingle();
+  const { data, error } = await supabase.from("user_workspaces").select("workspace,updated_at")
+    .eq("user_id", userId).maybeSingle();
   if (error) throw error;
-  if (data) return { workspace: data.workspace as Workspace, updatedAt: data.updated_at as string };
-  const legacy = await supabase.from("workspaces").select("workspace,updated_at")
-    .eq("user_id", userId).order("updated_at", { ascending: false }).limit(1).maybeSingle();
-  if (legacy.error) throw legacy.error;
-  return legacy.data ? { workspace: legacy.data.workspace as Workspace, updatedAt: legacy.data.updated_at as string } : null;
+  return data ? { workspace: data.workspace as Workspace, updatedAt: data.updated_at as string } : null;
 }
 
-export async function saveCloudWorkspace(profileName: string, userId: string, workspace: Workspace) {
+export async function saveCloudWorkspace(userId: string, workspace: Workspace) {
   if (!supabase) return;
-  const { error } = await supabase.from("workspaces").upsert({
-    profile_name: profileName, user_id: userId, workspace, updated_at: new Date().toISOString(),
+  const { error } = await supabase.from("user_workspaces").upsert({
+    user_id: userId, workspace, updated_at: new Date().toISOString(),
   });
   if (error) throw error;
 }
 
-export function subscribeToWorkspace(profileName: string, userId: string, onWorkspace: (workspace: Workspace) => void) {
+export function subscribeToWorkspace(userId: string, onWorkspace: (workspace: Workspace) => void) {
   if (!supabase) return () => {};
-  const channel = supabase.channel(`workspace:${profileName}`).on(
+  const channel = supabase.channel(`workspace:${userId}`).on(
     "postgres_changes",
-    { event: "UPDATE", schema: "public", table: "workspaces", filter: `user_id=eq.${userId}` },
+    { event: "UPDATE", schema: "public", table: "user_workspaces", filter: `user_id=eq.${userId}` },
     (payload) => onWorkspace((payload.new as { workspace: Workspace }).workspace),
   ).subscribe();
   return () => { void supabase.removeChannel(channel); };

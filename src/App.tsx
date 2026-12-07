@@ -488,7 +488,11 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
   const [dropTarget, setDropTarget] = useState<Status | null>(null);
   const [today, setToday] = useState(localDate());
   const [cloudStatus, setCloudStatus] = useState<"offline" | "syncing" | "synced" | "error">(supabase ? "syncing" : "offline");
+  const [cloudError, setCloudError] = useState("");
   const pendingCloudWrites = useRef(0);
+  const workspaceRef = useRef(initial.workspace);
+  const unsynced = useRef(false);
+  const writeQueue = useRef(Promise.resolve());
   const importRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const project = workspace.projects.find((p) => p.id === view);
@@ -501,38 +505,66 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
     const timer = window.setInterval(() => setToday(localDate()), 60000);
     return () => clearInterval(timer);
   }, []);
+  function queueCloudSave(next: Workspace) {
+    if (!supabase) return;
+    unsynced.current = true;
+    setCloudStatus("syncing");
+    pendingCloudWrites.current++;
+    const write = writeQueue.current.then(() => saveCloudWorkspace(userId, next));
+    writeQueue.current = write.catch(() => {});
+    void write.then(() => {
+      if (workspaceRef.current === next) {
+        unsynced.current = false;
+        setCloudError("");
+        setCloudStatus("synced");
+      }
+    }).catch((error: unknown) => {
+      if (workspaceRef.current === next) {
+        setCloudError(error instanceof Error ? error.message : "Cloud save failed.");
+        setCloudStatus("error");
+      }
+    }).finally(() => { pendingCloudWrites.current--; });
+  }
   useEffect(() => {
     if (!supabase) return;
     let active = true;
-    const pullCloudWorkspace = () => loadCloudWorkspace(profileName, userId).then((remote) => {
+    const pullCloudWorkspace = () => loadCloudWorkspace(userId).then((remote) => {
       if (!active || pendingCloudWrites.current) return;
-      if (remote) {
-        const checked = validateWorkspace(remote.workspace);
-        setWorkspace(checked);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(checked));
-      } else if (initial.workspace.tasks.length || initial.workspace.projects.length > 1 || initial.workspace.projects.some((project) => project.notes)) {
-        pendingCloudWrites.current++;
-        void saveCloudWorkspace(profileName, userId, initial.workspace)
-          .then(() => { if (active) setCloudStatus("synced"); })
-          .catch(() => { if (active) setCloudStatus("error"); })
-          .finally(() => { pendingCloudWrites.current--; });
+      const local = workspaceRef.current;
+      const localHasWork = local.tasks.length > 0 || local.projects.length > 1 || local.projects.some((project) => project.notes);
+      if (unsynced.current || (localHasWork && (!remote || (!remote.workspace.tasks.length && local.tasks.length)))) {
+        queueCloudSave(local);
         return;
       }
-      setCloudStatus("synced");
-    }).catch(() => { if (active) setCloudStatus("error"); });
-    void pullCloudWorkspace();
-    const poll = window.setInterval(() => void pullCloudWorkspace(), 3000);
-    const unsubscribe = subscribeToWorkspace(profileName, userId, (remote) => {
-      if (!active || pendingCloudWrites.current) return;
-      try {
-        const checked = validateWorkspace(remote);
+      if (remote) {
+        const checked = validateWorkspace(remote.workspace);
+        workspaceRef.current = checked;
         setWorkspace(checked);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(checked));
+      }
+      setCloudError("");
+      setCloudStatus("synced");
+    }).catch((error: unknown) => {
+      if (active) {
+        setCloudError(error instanceof Error ? error.message : "Cloud load failed.");
+        setCloudStatus("error");
+      }
+    });
+    void pullCloudWorkspace();
+    const poll = window.setInterval(() => void pullCloudWorkspace(), 3000);
+    const unsubscribe = subscribeToWorkspace(userId, (remote) => {
+      if (!active || pendingCloudWrites.current || unsynced.current) return;
+      try {
+        const checked = validateWorkspace(remote);
+        workspaceRef.current = checked;
+        setWorkspace(checked);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(checked));
+        setCloudError("");
         setCloudStatus("synced");
       } catch { setCloudStatus("error"); }
     });
     return () => { active = false; window.clearInterval(poll); unsubscribe(); };
-  }, [profileName, userId]);
+  }, [userId]);
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 7000);
@@ -543,7 +575,9 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
       if (e.key !== STORAGE_KEY) return;
       try {
         if (e.newValue) {
-          setWorkspace(validateWorkspace(JSON.parse(e.newValue)));
+          const checked = validateWorkspace(JSON.parse(e.newValue));
+          workspaceRef.current = checked;
+          setWorkspace(checked);
           setPaused(false);
           setStorageError("");
         } else {
@@ -569,15 +603,9 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
     }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      workspaceRef.current = next;
       setWorkspace(next);
-      if (supabase) {
-        setCloudStatus("syncing");
-        pendingCloudWrites.current++;
-        void saveCloudWorkspace(profileName, userId, next)
-          .then(() => setCloudStatus("synced"))
-          .catch(() => setCloudStatus("error"))
-          .finally(() => { pendingCloudWrites.current--; });
-      }
+      queueCloudSave(next);
       setStorageError("");
       setPaused(false);
       return true;
@@ -929,7 +957,7 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
           <div className="profile">
             <span className="avatar">ME</span>
             <div>
-              {profileName}<span>Personal · Saved on this browser</span>
+              {profileName}<span>Cloud sync {cloudStatus}</span>
             </div>
           </div>
         </div>
@@ -975,6 +1003,12 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
           {storageError && (
             <div className="storage-error" role="alert">
               {storageError}
+              <button onClick={() => setSettings(true)}>Open settings</button>
+            </div>
+          )}
+          {cloudStatus === "error" && (
+            <div className="storage-error" role="alert">
+              Cloud sync failed: {cloudError || "Please try again."} Your work is still saved in this browser.
               <button onClick={() => setSettings(true)}>Open settings</button>
             </div>
           )}
@@ -1425,7 +1459,7 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
             </button>
             <div className="settings-footnote">
               <Check size={17} />
-              {supabase ? `Cloud sync ${cloudStatus}.` : "Local storage only."}
+              {supabase ? `Cloud sync ${cloudStatus}${cloudError ? `: ${cloudError}` : "."}` : "Local storage only."}
             </div>
           </div>
         </Modal>

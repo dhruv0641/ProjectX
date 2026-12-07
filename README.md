@@ -36,6 +36,8 @@ Sign in with username `Dhruv0641` and the password for the Supabase account conf
 
 The account uses the existing Supabase Auth user `dobariyadhurvvipulbhai@gmail.com`. The username shown in the app is `Dhruv0641`. A password reset link returns to this app so the owner can set a new password. Configure the production URL as an allowed redirect in Supabase Authentication > URL Configuration. Notes save when the editor loses focus; a Save notes button is also available.
 
+To initialize cloud storage, run `supabase/user_workspaces.sql` in the Supabase SQL Editor. It creates the account-keyed table and adds owner-only row level security policies. Review any other policies already on this table. The app shows the exact cloud error if synchronization fails.
+
 ## Vercel
 
 Import `https://github.com/dhruv0641/ProjectX` in Vercel. The included `vercel.json` selects Vite, runs `npm run build`, and serves `dist`. Add `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, and `VITE_ACCOUNT_EMAIL` to the Vercel project before deployment.
