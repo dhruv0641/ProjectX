@@ -1,6 +1,6 @@
 # ProjectX
 
-A personal, responsive project workspace built with React, TypeScript, and Vite. Designed for one person, with a simple project/task model that can be extended with a shared backend later.
+A personal, responsive project workspace built with React, TypeScript, Vite, and Supabase.
 
 ## Run locally
 
@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Open the Local URL printed by Vite. Keep using the same hostname and port: browser storage is scoped to that origin.
+Create a `.env.local` with `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, and `VITE_ACCOUNT_EMAIL`, then open the Local URL printed by Vite.
 
 ```sh
 npm run build
@@ -30,18 +30,12 @@ npm run preview
 - Mobile navigation, stacked mobile boards, keyboard-accessible dialogs, and reduced-motion support.
 - Recovery mode prevents automatically overwriting unreadable saved data.
 
-## Data and current scope
+## Data and account
 
-Data is saved to localStorage under `projectx.workspace.v1`. The entry screen is a local profile prompt, not authentication. It does not verify a Google account or restrict access on a shared device. There is no backend, cross-device sync, or shared-user access. Clearing browser data removes the workspace; export backups from **Settings & backups** regularly. Import replaces the workspace after confirmation. The app starts empty with a Personal project.
+Sign in with username `Dhruv0641` and the password for the Supabase account configured by `VITE_ACCOUNT_EMAIL`. The password is never stored in the repository. Supabase stores the account and workspace; the browser also keeps a local copy under `projectx.workspace.v1`. Changes sync across signed-in devices, with polling as a fallback when realtime is unavailable. If both devices edit the same workspace at once, the most recent whole-workspace save wins. Export backups from **Settings & backups** regularly.
 
-Browser storage updates are synchronous; opening multiple editors in separate tabs can still overwrite changes to the same task. Avoid simultaneous editing until server-side concurrency is added. Notes save when the editor loses focus; a Save notes button is also available.
-
-Google Fonts is the only external asset request; local sans-serif fallbacks are used when unavailable. No task data is sent to a server.
-
-## Next phase
-
-For the original 3–5-person option: add authentication, a database, project memberships, assignees, comments, and conflict handling before enabling shared work. The current personal version deliberately has no placeholder team or authentication controls.
+For signup email confirmation, set the Supabase Auth Site URL to the deployed site and allow its URL as a redirect. Notes save when the editor loses focus; a Save notes button is also available.
 
 ## Vercel
 
-Import `https://github.com/dhruv0641/ProjectX` in Vercel. The included `vercel.json` selects Vite, runs `npm run build`, and serves `dist`. No environment variables are needed for the local entry flow. Vercel hosting does not sync browser data across devices.
+Import `https://github.com/dhruv0641/ProjectX` in Vercel. The included `vercel.json` selects Vite, runs `npm run build`, and serves `dist`. Add `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, and `VITE_ACCOUNT_EMAIL` to the Vercel project before deployment.

@@ -5,6 +5,7 @@ const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
 
 export const supabase = url && key ? createClient(url, key) : null;
+export const accountEmail = import.meta.env.VITE_ACCOUNT_EMAIL as string | undefined;
 
 export async function signIn(email: string, password: string) {
   if (!supabase) throw new Error("Cloud sync is not configured.");
@@ -15,9 +16,9 @@ export async function signIn(email: string, password: string) {
 
 export async function signUp(email: string, password: string) {
   if (!supabase) throw new Error("Cloud sync is not configured.");
-  const result = await supabase.auth.signUp({ email, password });
+  const result = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } });
   if (result.error) throw result.error;
-  return result.data.user;
+  return result.data;
 }
 
 export async function signOut() { if (supabase) await supabase.auth.signOut(); }

@@ -485,6 +485,7 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
   const [dropTarget, setDropTarget] = useState<Status | null>(null);
   const [today, setToday] = useState(localDate());
   const [cloudStatus, setCloudStatus] = useState<"offline" | "syncing" | "synced" | "error">(supabase ? "syncing" : "offline");
+  const pendingCloudWrites = useRef(0);
   const importRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const project = workspace.projects.find((p) => p.id === view);
@@ -501,18 +502,25 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
     if (!supabase) return;
     let active = true;
     const pullCloudWorkspace = () => loadCloudWorkspace(profileName, userId).then((remote) => {
-      if (!active) return;
+      if (!active || pendingCloudWrites.current) return;
       if (remote) {
         const checked = validateWorkspace(remote.workspace);
         setWorkspace(checked);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(checked));
-      } else void saveCloudWorkspace(profileName, userId, initial.workspace);
+      } else if (initial.workspace.tasks.length || initial.workspace.projects.length > 1 || initial.workspace.projects.some((project) => project.notes)) {
+        pendingCloudWrites.current++;
+        void saveCloudWorkspace(profileName, userId, initial.workspace)
+          .then(() => { if (active) setCloudStatus("synced"); })
+          .catch(() => { if (active) setCloudStatus("error"); })
+          .finally(() => { pendingCloudWrites.current--; });
+        return;
+      }
       setCloudStatus("synced");
     }).catch(() => { if (active) setCloudStatus("error"); });
     void pullCloudWorkspace();
     const poll = window.setInterval(() => void pullCloudWorkspace(), 3000);
     const unsubscribe = subscribeToWorkspace(profileName, userId, (remote) => {
-      if (!active) return;
+      if (!active || pendingCloudWrites.current) return;
       try {
         const checked = validateWorkspace(remote);
         setWorkspace(checked);
@@ -561,7 +569,11 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
       setWorkspace(next);
       if (supabase) {
         setCloudStatus("syncing");
-        void saveCloudWorkspace(profileName, userId, next).then(() => setCloudStatus("synced")).catch(() => setCloudStatus("error"));
+        pendingCloudWrites.current++;
+        void saveCloudWorkspace(profileName, userId, next)
+          .then(() => setCloudStatus("synced"))
+          .catch(() => setCloudStatus("error"))
+          .finally(() => { pendingCloudWrites.current--; });
       }
       setStorageError("");
       setPaused(false);
