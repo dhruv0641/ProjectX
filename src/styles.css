@@ -1993,3 +1993,48 @@ body:has(dialog[open]) { overflow: hidden; }
   .view-tabs button { padding-inline: 9px; }
   .board-column .column-heading { padding-block: 4px; }
 }
+
+.time-overview { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px 22px; margin: 0 0 22px; box-shadow: var(--shadow); }
+.time-overview-head { display: flex; justify-content: space-between; align-items: start; gap: 24px; }
+.section-eyebrow { display: block; color: var(--green); font-size: 10px; font-weight: 750; letter-spacing: .12em; }
+.time-overview h2 { font: 700 18px "Manrope", sans-serif; margin: 4px 0; }
+.time-overview p { color: var(--muted); font-size: 12px; margin: 0; line-height: 1.6; }
+.time-metrics { display: flex; gap: 22px; flex-shrink: 0; }
+.time-metrics > div { display: flex; flex-direction: column; gap: 4px; }
+.time-metrics span { color: var(--muted); font-size: 11px; }
+.time-metrics strong { font: 700 17px "Manrope", sans-serif; font-variant-numeric: tabular-nums; }
+.current-timer { display: flex; align-items: center; gap: 12px; padding: 12px; margin-top: 16px; background: var(--tint); border-radius: 9px; }
+.current-timer > div { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 3px; }
+.current-timer strong { font-size: 13px; overflow-wrap: anywhere; }
+.current-timer span:not(.live-dot) { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.current-timer button, .task-time-detail button { display: inline-flex; align-items: center; gap: 6px; }
+.live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px var(--surface); flex: none; }
+.project-time-list { display: grid; gap: 9px; margin-top: 17px; }
+.project-time-row { display: grid; grid-template-columns: minmax(90px, 160px) minmax(0, 1fr) 72px; gap: 12px; align-items: center; font-size: 12px; }
+.project-time-name { display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-time-name i { width: 8px; height: 8px; border-radius: 3px; flex: none; }
+.project-time-track { height: 7px; background: var(--soft); border-radius: 99px; overflow: hidden; }
+.project-time-track span { height: 100%; display: block; border-radius: inherit; }
+.project-time-row strong { font-variant-numeric: tabular-nums; text-align: right; }
+.time-overview .time-error { margin-top: 12px; padding: 10px; border-radius: 7px; background: var(--danger-bg); color: var(--danger); overflow-wrap: anywhere; }
+.task-timing { display: flex; align-items: center; gap: 6px; padding: 5px 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.task-timing.is-running { color: var(--green); font-weight: 700; }
+.task-timing button { min-height: 36px; display: inline-flex; align-items: center; gap: 4px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 7px; margin-left: auto; color: var(--ink); background: var(--soft); font-size: 12px; }
+.task-timing button:hover:not(:disabled) { background: var(--hover); }
+.task-time-detail { padding: 16px; background: var(--soft); border: 1px solid var(--border); border-radius: 9px; }
+.task-time-detail-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.task-time-detail-head strong { font: 700 22px "Manrope", sans-serif; font-variant-numeric: tabular-nums; }
+.time-session-list { display: grid; gap: 8px; margin-top: 12px; max-height: 150px; overflow: auto; }
+.time-session-list > div { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 12px; }
+.time-session-list strong { color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.time-session-list p { color: var(--muted); font-size: 12px; margin: 0; }
+.modal-body label.auto-start { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--tint); }
+.auto-start input { width: 18px; height: 18px; accent-color: var(--green); flex: none; }
+@media (max-width: 700px) {
+  .time-overview { padding: 16px; margin-bottom: 18px; }
+  .time-overview-head { flex-direction: column; gap: 12px; }
+  .time-metrics { width: 100%; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 11px; }
+  .project-time-row { grid-template-columns: minmax(0, 105px) minmax(0, 1fr) 60px; gap: 7px; }
+  .current-timer button, .task-time-detail button, .task-timing button { min-height: 44px; }
+  .task-time-detail-head { align-items: start; }
+}

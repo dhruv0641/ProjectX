@@ -32,6 +32,7 @@ The browser tests use a local QA page and an installed Chrome browser. They cove
 - Projects with colors, descriptions, and notes; create, edit, and delete empty projects.
 - Board and list views; drag tasks between columns on desktop or change status using the select control on any device.
 - Tasks with priorities, due dates, descriptions, and checkable subtasks.
+- Task timer starts when a new task is created, unless you turn it off. Starting another task stops the previous timer. Pause or resume from the task card or task details; the overview shows today's time, total time, and time by project.
 - Today includes unfinished due and overdue tasks. Search, priority filters, and sorting work within the current view.
 - Task deletion with undo, browser persistence, validated JSON backup/restore, and cross-tab updates.
 - Mobile navigation, stacked mobile boards, keyboard-accessible dialogs, and reduced-motion support.
@@ -44,6 +45,8 @@ Sign in with username `Dhruv0641` and the password for the Supabase account conf
 The account uses the existing Supabase Auth user `dobariyadhurvvipulbhai@gmail.com`. The username shown in the app is `Dhruv0641`. A password reset link returns to this app so the owner can set a new password. Configure the production URL as an allowed redirect in Supabase Authentication > URL Configuration. Notes save when the editor loses focus; a Save notes button is also available.
 
 To initialize cloud storage, run `supabase/user_workspaces.sql` in the Supabase SQL Editor. It creates the account-keyed table and adds owner-only row level security policies. Review any other policies already on this table. The app shows the exact cloud error if synchronization fails.
+
+Time tracking uses `supabase/time_entries.sql` (already applied to the connected ProjectX Supabase project). It creates private time sessions and server-side start/stop functions. A unique partial index and per-account transaction lock ensure only one timer runs at a time, even when two devices act together. The app refreshes timer data across devices every three seconds and uses live seconds locally without writing every second. Time entries remain in Supabase after a task is deleted, preserving historical totals.
 
 ## Vercel
 

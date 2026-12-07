@@ -37,6 +37,21 @@ test("task deletion can be undone", async ({ page }) => {
   await expect(page.locator(".task-card")).toContainText("Undo me");
 });
 
+test("new tasks default to tracking status and can opt out", async ({ page }) => {
+  await page.getByRole("button", { name: "New task" }).click();
+  await expect(page.getByRole("checkbox", { name: "Start timer when this task is created" })).toBeChecked();
+  await expect(page.getByRole("combobox", { name: "Status", exact: true })).toHaveValue("In progress");
+  await page.getByRole("textbox", { name: "Task title" }).fill("Focused task");
+  await page.getByRole("button", { name: "Create task" }).click();
+  await expect(page.locator(".board-column.in-progress .task-card")).toContainText("Focused task");
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByRole("checkbox", { name: "Start timer when this task is created" }).uncheck();
+  await expect(page.getByRole("combobox", { name: "Status", exact: true })).toHaveValue("To do");
+  await page.getByRole("textbox", { name: "Task title" }).fill("Later task");
+  await page.getByRole("button", { name: "Create task" }).click();
+  await expect(page.locator(".board-column.to-do .task-card")).toContainText("Later task");
+});
+
 test("project notes, search, filtering and backup", async ({ page }) => {
   await page.getByRole("button", { name: "Create project" }).click();
   await page.getByRole("textbox", { name: "Project name" }).fill("QA project");
@@ -86,8 +101,8 @@ test("subtasks, due today and list view", async ({ page }) => {
   await expect(page.locator(".task-card")).toContainText("Today with subtask");
   await page.getByRole("button", { name: "List" }).click();
   await expect(page.locator(".task-list")).toContainText("Today with subtask");
-  await page.getByRole("button", { name: "Today with subtask" }).click();
-  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Today with subtask", exact: true }).click();
+  await page.locator(".subtask input[type=checkbox]").check();
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.locator(".task-list")).toContainText("1/1");
 });
@@ -139,14 +154,14 @@ test("project editing and task sort", async ({ page }) => {
     await page.getByRole("button", { name: "Create task" }).click();
   }
   await page.getByRole("combobox", { name: "Sort tasks" }).selectOption("priority");
-  await expect(page.locator(".board-column.to-do .task-title")).toHaveText(["High task", "Low task"]);
+  await expect(page.locator(".board-column.in-progress .task-title")).toHaveText(["High task", "Low task"]);
 });
 
 test("desktop drag moves a task between columns", async ({ page }) => {
   await page.getByRole("button", { name: "New task" }).click();
   await page.getByRole("textbox", { name: "Task title" }).fill("Drag me");
   await page.getByRole("button", { name: "Create task" }).click();
-  await page.locator(".board-column.to-do .task-card").dragTo(page.locator(".board-column.done .column-tasks"));
+  await page.locator(".board-column.in-progress .task-card").dragTo(page.locator(".board-column.done .column-tasks"));
   await expect(page.locator(".board-column.done .task-card")).toContainText("Drag me");
 });
 
@@ -197,6 +212,7 @@ test("mobile navigation and task deletion", async ({ page }) => {
   await page.getByRole("textbox", { name: "Task title" }).fill("Mobile task");
   await page.getByRole("button", { name: "Create task" }).click();
   await expect(page.locator(".task-card")).toContainText("Mobile task");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await page.getByRole("button", { name: "Edit Mobile task" }).click();
   await page.getByRole("button", { name: "Delete task" }).click();
   await expect(page.locator(".task-card")).toHaveCount(0);

@@ -25,6 +25,9 @@ import {
   Moon,
   MoreHorizontal,
   Plus,
+  Play,
+  Pause,
+  Clock3,
   Search,
   Settings,
   SlidersHorizontal,
@@ -48,7 +51,8 @@ import {
   type Task,
   type Workspace,
 } from "./model";
-import { loadCloudWorkspace, saveCloudWorkspace, subscribeToWorkspace, supabase } from "./supabase";
+import { loadCloudWorkspace, loadTimeEntries, saveCloudWorkspace, startTaskTimer, stopTaskTimer, subscribeToTimeEntries, subscribeToWorkspace, supabase } from "./supabase";
+import { activeEntry, elapsedMs, formatDuration, totalMs, totalSinceMs, type TimeEntry } from "./time";
 import { shouldSeedCloud } from "./sync";
 import InstallApp from "./InstallApp";
 
@@ -153,15 +157,18 @@ function TaskEditor({
   save,
   remove,
   close,
+  timer,
 }: {
   task: Task;
   projects: Project[];
-  save: (task: Task) => void;
+  save: (task: Task, autoStart: boolean) => void;
   remove?: () => void;
   close: () => void;
+  timer?: ReactNode;
 }) {
-  const [draft, setDraft] = useState<Task>(structuredClone(task));
+  const [draft, setDraft] = useState<Task>(() => ({ ...structuredClone(task), status: remove ? task.status : "In progress" }));
   const [subtask, setSubtask] = useState("");
+  const [autoStart, setAutoStart] = useState(true);
   function addSubtask() {
     if (!subtask.trim()) return;
     setDraft({
@@ -178,12 +185,13 @@ function TaskEditor({
     if (draft.title.trim())
       save({
         ...draft,
+        status: !remove && autoStart ? "In progress" : draft.status,
         due: String(
           new FormData(e.currentTarget as HTMLFormElement).get("due") || "",
         ),
         title: draft.title.trim(),
         updatedAt: new Date().toISOString(),
-      });
+      }, !remove && autoStart);
   }
   return (
     <Modal
@@ -239,9 +247,11 @@ function TaskEditor({
               Status
               <select
                 value={draft.status}
-                onChange={(e) =>
-                  setDraft({ ...draft, status: e.target.value as Status })
-                }
+                onChange={(e) => {
+                  const status = e.target.value as Status;
+                  setDraft({ ...draft, status });
+                  setAutoStart(status === "In progress");
+                }}
               >
                 {STATUSES.map((s) => (
                   <option key={s}>{s}</option>
@@ -279,6 +289,8 @@ function TaskEditor({
               />
             </label>
           </div>
+          {!remove && <label className="auto-start"><input type="checkbox" checked={autoStart} onChange={(e) => { setAutoStart(e.target.checked); setDraft({ ...draft, status: e.target.checked ? "In progress" : task.status }); }} /> Start timer when this task is created</label>}
+          {timer}
           <div className="subtask-heading">
             <span>Subtasks</span>
             <span>
@@ -489,6 +501,13 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<Status | null>(null);
   const [today, setToday] = useState(localDate());
+  const [tick, setTick] = useState(Date.now());
+  const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([]);
+  const [timeError, setTimeError] = useState("");
+  const [timerBusy, setTimerBusy] = useState(false);
+  const timerRequest = useRef(0);
+  const timerActions = useRef(Promise.resolve());
+  const pendingTimerActions = useRef(0);
   const [cloudStatus, setCloudStatus] = useState<"offline" | "syncing" | "synced" | "error">(supabase ? "syncing" : "offline");
   const [cloudError, setCloudError] = useState("");
   const pendingCloudWrites = useRef(0);
@@ -509,10 +528,85 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
   const progress = workspace.tasks.length
     ? Math.round((done / workspace.tasks.length) * 100)
     : 0;
+  const running = activeEntry(timeEntries);
+  const trackedMs = (taskId?: string, projectId?: string) => totalMs(timeEntries.filter((e) =>
+    (!taskId || e.task_id === taskId) && (!projectId || e.project_id === projectId)), tick);
+  const todayStart = new Date().setHours(0, 0, 0, 0);
+  const todayTracked = totalSinceMs(timeEntries, todayStart, tick);
+  const maxProjectTime = Math.max(1, ...workspace.projects.map((p) => trackedMs(undefined, p.id)));
   useEffect(() => {
     const timer = window.setInterval(() => setToday(localDate()), 60000);
     return () => clearInterval(timer);
   }, []);
+  useEffect(() => {
+    if (!running) return;
+    const interval = window.setInterval(() => setTick(Date.now()), 1000);
+    return () => window.clearInterval(interval);
+  }, [running?.id]);
+  const refreshTimeEntries = useCallback(async () => {
+    const request = ++timerRequest.current;
+    try {
+      const entries = await loadTimeEntries(userId);
+      if (request === timerRequest.current) {
+        setTimeEntries(entries);
+        setTick(Date.now());
+        setTimeError("");
+      }
+    } catch (error) {
+      if (request === timerRequest.current) setTimeError(error instanceof Error ? error.message : "Could not load tracked time.");
+    }
+  }, [userId]);
+  useEffect(() => {
+    if (!supabase) return;
+    void refreshTimeEntries();
+    const poll = window.setInterval(() => void refreshTimeEntries(), 3000);
+    const unsubscribe = subscribeToTimeEntries(userId, () => void refreshTimeEntries());
+    return () => { window.clearInterval(poll); unsubscribe(); timerRequest.current++; };
+  }, [userId, refreshTimeEntries]);
+  async function startTimer(task: Task) {
+    pendingTimerActions.current++;
+    setTimerBusy(true);
+    try {
+      const action = timerActions.current.then(() => startTaskTimer(task.id, task.projectId));
+      timerActions.current = action.catch(() => {});
+      await action;
+      await refreshTimeEntries();
+      setNotice(`Timer started for ${task.title}.`);
+    } catch (error) {
+      setTimeError(error instanceof Error ? error.message : "Could not start timer.");
+      setNotice("Timer could not start. Check time tracking setup in Settings.");
+    } finally { if (--pendingTimerActions.current === 0) setTimerBusy(false); }
+  }
+  async function pauseTimer(entry: TimeEntry) {
+    pendingTimerActions.current++;
+    setTimerBusy(true);
+    try {
+      const action = timerActions.current.then(() => stopTaskTimer(entry.id));
+      timerActions.current = action.catch(() => {});
+      await action;
+      await refreshTimeEntries();
+      setNotice("Timer paused.");
+    } catch (error) {
+      setTimeError(error instanceof Error ? error.message : "Could not pause timer.");
+      setNotice("Timer could not pause. Try again.");
+    } finally { if (--pendingTimerActions.current === 0) setTimerBusy(false); }
+  }
+  async function pauseTaskTimer(taskId: string) {
+    pendingTimerActions.current++;
+    setTimerBusy(true);
+    try {
+      const action = timerActions.current.then(async () => {
+        const current = activeEntry(await loadTimeEntries(userId));
+        if (current?.task_id === taskId) await stopTaskTimer(current.id);
+      });
+      timerActions.current = action.catch(() => {});
+      await action;
+      await refreshTimeEntries();
+    } catch (error) {
+      setTimeError(error instanceof Error ? error.message : "Could not pause timer.");
+      setNotice("Timer could not pause. Try again.");
+    } finally { if (--pendingTimerActions.current === 0) setTimerBusy(false); }
+  }
   function queueCloudSave(next: Workspace) {
     if (!supabase) return;
     pullRequest.current++;
@@ -645,8 +739,9 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
       updatedAt: now,
     });
   }
-  function saveTask(task: Task) {
-    const exists = workspace.tasks.some((t) => t.id === task.id);
+  function saveTask(task: Task, autoStart = false) {
+    const previous = workspace.tasks.find((t) => t.id === task.id);
+    const exists = !!previous;
     if (!workspace.projects.some((p) => p.id === task.projectId)) {
       setNotice("This project no longer exists. Choose another project.");
       return;
@@ -663,15 +758,22 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
       setTaskEditor(null);
       setPhoneStatus(task.status);
       setNotice(exists ? "Task updated." : "A little closer. Task created.");
+      if (!exists && autoStart) void startTimer(task);
+      if (exists && previous?.status !== "In progress" && task.status === "In progress") void startTimer(task);
+      if (exists && task.status === "Done") void pauseTaskTimer(task.id);
     }
   }
   function moveTask(id: string, status: Status) {
-    commit({
+    const task = workspace.tasks.find((t) => t.id === id);
+    if (commit({
       ...workspace,
       tasks: workspace.tasks.map((t) =>
         t.id === id ? { ...t, status, updatedAt: new Date().toISOString() } : t,
       ),
-    });
+    })) {
+      if (task && task.status !== "In progress" && status === "In progress") void startTimer({ ...task, status });
+      if (status === "Done") void pauseTaskTimer(id);
+    }
   }
   function deleteTask(task: Task) {
     if (
@@ -681,6 +783,7 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
       })
     ) {
       setTaskEditor(null);
+      void pauseTaskTimer(task.id);
       setUndo(task);
       setNotice("Task deleted.");
     }
@@ -832,6 +935,16 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
             <span style={{ background: p.color }} />
             {p.name}
           </span>
+        </div>
+        <div className={`task-timing ${running?.task_id === t.id ? "is-running" : ""}`}>
+          <Clock3 size={15} />
+          <span>{running?.task_id === t.id ? formatDuration(trackedMs(t.id), true) : formatDuration(trackedMs(t.id))}</span>
+          <button type="button" disabled={timerBusy || !supabase || t.status === "Done"}
+            onClick={() => running?.task_id === t.id ? void pauseTimer(running) : void startTimer(t)}
+            aria-label={`${running?.task_id === t.id ? "Pause" : "Start"} timer for ${t.title}`}>
+            {running?.task_id === t.id ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" />}
+            {running?.task_id === t.id ? "Pause" : "Start"}
+          </button>
         </div>
         <div className="card-bottom">
           <span className={overdue ? "due overdue" : "due"}>
@@ -1039,6 +1152,17 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
                 <Plus size={18} />
                 New task
               </button>
+            </div>
+          </section>
+          <section className="time-overview" aria-label="Time tracking">
+            <div className="time-overview-head">
+              <div><span className="section-eyebrow">TIME TRACKING</span><h2>Time well spent</h2><p>One running timer across your devices. Time is saved to your account.</p></div>
+              <div className="time-metrics"><div><span>Today</span><strong>{formatDuration(todayTracked)}</strong></div><div><span>All time</span><strong>{formatDuration(trackedMs())}</strong></div></div>
+            </div>
+            {timeError && <p className="time-error" role="alert">Time tracking unavailable: {timeError}.{(timeError.includes("time_entries") || timeError.includes("start_task_timer")) && <> Run <code>supabase/time_entries.sql</code> in Supabase SQL Editor, then refresh.</>}</p>}
+            {running && <div className="current-timer"><span className="live-dot" /><div><strong>Tracking {workspace.tasks.find(t => t.id === running.task_id)?.title ?? "a task"}</strong><span>{formatDuration(elapsedMs(running, tick), true)} this session</span></div><button className="secondary" disabled={timerBusy} onClick={() => void pauseTimer(running)}><Pause size={16} /> Pause</button></div>}
+            <div className="project-time-list">
+              {workspace.projects.map((p) => <div className="project-time-row" key={p.id}><span className="project-time-name"><i style={{ backgroundColor: p.color }} />{p.name}</span><div className="project-time-track"><span style={{ width: `${trackedMs(undefined, p.id) / maxProjectTime * 100}%`, backgroundColor: p.color }} /></div><strong>{formatDuration(trackedMs(undefined, p.id))}</strong></div>)}
             </div>
           </section>
           {view === "overview" && (
@@ -1352,6 +1476,7 @@ export default function App({ onExit, profileName, userId, darkMode, toggleTheme
           task={taskEditor}
           projects={workspace.projects}
           save={saveTask}
+          timer={workspace.tasks.some(t => t.id === taskEditor.id) && <section className="task-time-detail" aria-label="Task time"><div className="task-time-detail-head"><div><span className="section-eyebrow">TRACKED TIME</span><strong>{running?.task_id === taskEditor.id ? formatDuration(trackedMs(taskEditor.id), true) : formatDuration(trackedMs(taskEditor.id))}</strong></div><button type="button" className="secondary" disabled={timerBusy || !supabase || taskEditor.status === "Done"} onClick={() => running?.task_id === taskEditor.id ? void pauseTimer(running) : void startTimer(taskEditor)}>{running?.task_id === taskEditor.id ? <Pause size={16} /> : <Play size={16} />}{running?.task_id === taskEditor.id ? "Pause timer" : "Start timer"}</button></div><div className="time-session-list">{timeEntries.filter(e => e.task_id === taskEditor.id).slice(0, 5).map(e => <div key={e.id}><span>{new Date(e.started_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}{!e.ended_at && " · Running"}</span><strong>{formatDuration(elapsedMs(e, tick), !e.ended_at)}</strong></div>)}{!timeEntries.some(e => e.task_id === taskEditor.id) && <p>No time tracked yet.</p>}</div></section>}
           close={() => setTaskEditor(null)}
           remove={
             workspace.tasks.some((t) => t.id === taskEditor.id)
