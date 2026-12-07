@@ -18,18 +18,31 @@ export default function Entry() {
   const [message, setMessage] = useState(authLink.get("error_code") === "otp_expired" ? "That email link has expired. Request a new password link below." : "");
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
+  const [authChecking, setAuthChecking] = useState(!!supabase);
   useEffect(() => {
+    if (!supabase) return;
+    let active = true;
     const { data: { subscription } } = supabase?.auth.onAuthStateChange((event) => {
+      if (!active) return;
       if (event === "PASSWORD_RECOVERY") { setRecovery(true); setEntered(false); }
     }) ?? { data: { subscription: null } };
-    void supabase?.auth.getUser().then(({ data }) => {
+    void supabase.auth.getUser().then(({ data }) => {
+      if (!active) return;
       if (data.user?.email?.toLowerCase() === accountEmail?.toLowerCase()) {
         setUser(data.user);
         if (!recovery) setEntered(true);
+      } else {
+        setUser(null);
+        setEntered(false);
+        sessionStorage.removeItem(SESSION_KEY);
       }
+    }).catch(() => {
+      if (active) { setUser(null); setEntered(false); }
+    }).finally(() => {
+      if (active) setAuthChecking(false);
     });
-    return () => subscription?.unsubscribe();
-  }, [recovery]);
+    return () => { active = false; subscription?.unsubscribe(); };
+  }, []);
 
   function toggleTheme() {
     const theme = darkMode ? "light" : "dark";
@@ -79,6 +92,13 @@ export default function Entry() {
     } catch (error) { setAuthError(error instanceof Error ? error.message : "Could not update password."); }
     finally { setAuthBusy(false); }
   }
+
+  if (authChecking) return (
+    <main className="entry-loading" role="status" aria-live="polite">
+      <div className="brand"><span className="brand-mark"><LayoutGrid size={21} /></span>Project<span className="brand-x">X</span></div>
+      <p>Opening your workspace…</p>
+    </main>
+  );
 
   if (entered && user && !recovery) return (
     <App userId={user.id} profileName="Dhruv0641" darkMode={darkMode} toggleTheme={toggleTheme}
