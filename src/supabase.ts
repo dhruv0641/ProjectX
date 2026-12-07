@@ -14,13 +14,6 @@ export async function signIn(email: string, password: string) {
   return result.data.user;
 }
 
-export async function signUp(email: string, password: string) {
-  if (!supabase) throw new Error("Cloud sync is not configured.");
-  const result = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } });
-  if (result.error) throw result.error;
-  return result.data;
-}
-
 export async function signOut() { if (supabase) await supabase.auth.signOut(); }
 
 export async function loadCloudWorkspace(profileName: string, userId: string) {
